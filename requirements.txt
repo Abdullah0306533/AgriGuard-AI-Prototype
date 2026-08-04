@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+python-multipart
+ollama
+chromadb
+llama-index-core
+llama-index-vector-stores-chroma
+llama-index-embeddings-huggingface
+llama-index-llms-ollama
+sentence-transformers
+paddleocr
+paddlepaddle
+PyMuPDF
+opencv-python
+numpy
+chardet<6
