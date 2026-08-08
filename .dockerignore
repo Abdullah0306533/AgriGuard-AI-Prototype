@@ -4,3 +4,14 @@ __pycache__/
 .git/
 .venv/
 venv/
+.env
+.env.*
+data/raw/
+services/data_extractor.py
+services/injest.py
+utils/document_tracker.py
+pycache/
+test.py
+test_leaf.jpg
+uvicorn.err.log
+uvicorn.out.log

@@ -1,12 +1,12 @@
 """Query engine construction, prompt creation, and LLM response helpers."""
 
-from pathlib import Path
+import asyncio
+from collections.abc import AsyncIterator, Iterator
 from functools import lru_cache
-from collections.abc import Iterator
+from pathlib import Path
 
 import chromadb
-import ollama
-from llama_index.core import VectorStoreIndex
+from llama_index.core import Settings, VectorStoreIndex
 from llama_index.core.base.base_query_engine import BaseQueryEngine
 from llama_index.vector_stores.chroma import ChromaVectorStore
 
@@ -146,8 +146,6 @@ def run_query(
         image_detection: str | None = None,
         user_question: str | None = None,
 ) -> str:
-    """Run a complete RAG query."""
-
     context = retrieve_context(
         query_engine,
         image_detection=image_detection,
@@ -160,17 +158,35 @@ def run_query(
         user_question=user_question,
     )
 
-    response = ollama.chat(
-        model="mistral",
-        messages=[
-            {
-                "role": "user",
-                "content": prompt,
-            }
-        ],
+    response = Settings.llm.complete(prompt)
+    return response.text
+
+
+async def run_query_async(
+        query_engine: BaseQueryEngine,
+        image_detection: str | None = None,
+        user_question: str | None = None,
+) -> str:
+    context = await asyncio.to_thread(
+        retrieve_context,
+        query_engine,
+        image_detection,
+        user_question,
     )
 
-    return response["message"]["content"]
+    prompt = build_prompt(
+        context=context,
+        image_detection=image_detection,
+        user_question=user_question,
+    )
+
+    llm = Settings.llm
+    if hasattr(llm, "acomplete"):
+        response = await llm.acomplete(prompt)
+    else:
+        response = await asyncio.to_thread(llm.complete, prompt)
+
+    return response.text
 
 
 def stream_query(
@@ -178,8 +194,6 @@ def stream_query(
         image_detection: str | None = None,
         user_question: str | None = None,
 ) -> Iterator[str]:
-    """Run a streamed RAG query."""
-
     context = retrieve_context(
         query_engine,
         image_detection=image_detection,
@@ -192,18 +206,36 @@ def stream_query(
         user_question=user_question,
     )
 
-    stream = ollama.chat(
-        model="mistral",
-        stream=True,
-        messages=[
-            {
-                "role": "user",
-                "content": prompt,
-            }
-        ],
+    response_stream = Settings.llm.stream_complete(prompt)
+
+    for chunk in response_stream:
+        yield chunk.delta
+
+
+async def stream_query_async(
+        query_engine: BaseQueryEngine,
+        image_detection: str | None = None,
+        user_question: str | None = None,
+) -> AsyncIterator[str]:
+    context = await asyncio.to_thread(
+        retrieve_context,
+        query_engine,
+        image_detection,
+        user_question,
     )
 
-    for chunk in stream:
-        content = chunk.get("message", {}).get("content")
-        if content:
-            yield content
+    prompt = build_prompt(
+        context=context,
+        image_detection=image_detection,
+        user_question=user_question,
+    )
+
+    llm = Settings.llm
+    if hasattr(llm, "astream_complete"):
+        response_stream = await llm.astream_complete(prompt)
+        async for chunk in response_stream:
+            yield chunk.delta
+    else:
+        response_stream = await asyncio.to_thread(llm.stream_complete, prompt)
+        for chunk in response_stream:
+            yield chunk.delta
